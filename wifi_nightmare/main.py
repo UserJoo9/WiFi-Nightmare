@@ -24,7 +24,7 @@ if __name__ == "__main__" and __package__ is None:
 # Import Modules
 from wifi_nightmare.config import (
     C_GREEN, C_RED, C_YELLOW, C_CYAN, C_WHITE, C_GREY, C_RESET,
-    BAUDRATE, HANDSHAKES_DIR, ESP_HTML_LIMIT
+    BAUDRATE, HANDSHAKES_DIR, ESP_HTML_LIMIT, APP_NAME
 )
 import wifi_nightmare.utils as utils
 import wifi_nightmare.ui as ui

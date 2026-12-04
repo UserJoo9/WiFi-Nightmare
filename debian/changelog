@@ -1,3 +1,19 @@
+wifi-nightmare (3.0.5) unstable; urgency=medium
+
+  * Code-review hardening pass (not yet re-confirmed on hardware).
+  * Fix: PMKID, Karma, Beacon Flood and all WPS/Pixie Dust sub-modes
+    silently failed after a Software Evil Twin or WPA-Enterprise run tore
+    down the monitor VIF; they now self-heal monitor mode first via
+    _ensure_injector_ready(), like the other injection attacks (Bug 24).
+  * Fix: NameError on non-Linux startup -- entry_point() used APP_NAME
+    without importing it (Bug 25).
+  * Fix: PMKID stored a truncated hashcat line as the DB capture filename
+    instead of the real .hc22000 path; now stores the actual path.
+  * Fix: handshake.py defines Raw=None in the scapy-missing fallback to
+    avoid a latent NameError.
+
+ -- Youssef Alkhodary <youssef@alkhodary.com>  Fri, 04 Dec 2026 11:45:00 +0200
+
 wifi-nightmare (3.0.4) unstable; urgency=medium
 
   * CONFIRMED on real hardware (Kali Linux, TP-Link WN722N v1 / AR9271) --

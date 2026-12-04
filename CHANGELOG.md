@@ -1,5 +1,40 @@
 # Changelog
 
+## [3.0.5] - 2026-12-04 — Code-Review Hardening Pass (post-Evil-Twin attacks, startup, PMKID records)
+
+Fixes found during a full static review and import audit of every menu
+option. These are code-level robustness fixes; unlike 3.0.4 they have not
+yet been re-confirmed on hardware.
+
+### Bug fixes
+
+- **PMKID, Karma, Beacon Flood and all WPS/Pixie Dust sub-modes silently
+  failed after a Software Evil Twin or WPA-Enterprise run.** Those attacks
+  switch the single card to AP/managed mode and tear down the monitor VIF;
+  the four attacks above kept injecting/sniffing on the now-dead monitor
+  interface and failed with "No such device". They now call the existing
+  `_ensure_injector_ready()` self-heal first — the same guard already used by
+  Deauth Flood, Multi-Vector Eviction and the handshake/reveal/passive path —
+  which rebuilds monitor mode before injecting. No-op when the interface is
+  already healthy, so the normal flow is unchanged (Bug 24).
+- **NameError on non-Linux startup** — `entry_point()` referenced `APP_NAME`
+  without importing it, so running on a non-Linux OS raised a traceback
+  instead of the intended clean "requires Linux" message (Bug 25).
+- **PMKID recorded a truncated hashcat line as the capture filename** in the
+  database instead of the real saved `.hc22000` path, so the Crack and Evil
+  Twin "existing capture" checks could not find the file. It now stores the
+  actual path.
+- **handshake.py** now defines `Raw = None` in the scapy-missing fallback to
+  avoid a latent NameError when scapy is not installed.
+
+### Review coverage
+
+Every menu option was re-reviewed (Handshake, Reveal, Passive, Multi-Vector
+Eviction, WPA3 Downgrade, PMKID, Karma, Beacon Flood, WPS/Pixie Dust,
+WPA-Enterprise, Evil Twin, Crack, Smart Crack, Gen Hash, Deauth Flood).
+mdk4/aireplay flags verified correct at all call sites (`-B` for mdk4, `-b`
+only for mdk3). All 32 modules pass a clean import + static-analysis run.
+
 ## [3.0.4] - 2026-10-28 — Live-Hardware Fix Pass (Deauth, Evil Twin, Beacon) + Standalone Deauth Flood
 
 Every fix in this release was reproduced and confirmed on real hardware
