@@ -1,0 +1,26 @@
+Package: wifi-nightmare
+Version: 3.0.5
+Architecture: all
+Maintainer: Youssef Alkhodary <youssef@alkhodary.com>
+Installed-Size: 2395
+Depends: python3 (>= 3.9), python3-scapy (>= 2.7.0), python3-serial (>= 3.5), python3-yaml, esptool, aircrack-ng, hcxtools, iw, python3:any
+Recommends: hostapd, dnsmasq, mdk4, reaver, pixiewps, python3-rich
+Filename: pool/main/w/wifi-nightmare/wifi-nightmare_3.0.5_all.deb
+Size: 1099624
+MD5sum: 94c8c53659656549add7054debda54e5
+SHA1: 5f2fcff7c615cb537334483276d67546f7283f97
+SHA256: 5ceeae74248c2c81ecee76b68fa2ae631237869c84d2d3934c50ccef98b6f9c7
+Section: net
+Priority: optional
+Homepage: https://github.com/YoussefAlkhodary/WiFi-Nightmare
+Description: Advanced WiFi security auditing and penetration testing tool
+ WiFi-Nightmare is an advanced WiFi security auditing and penetration
+ testing tool. It combines a Python CLI with optional ESP32/ESP8266
+ firmware for Evil Twin, Deauthentication, Handshake capture, WPS
+ Pixie Dust, and captive portal attacks.
+ .
+ v3.0.0 features: PMKID Attack, Karma Attack, Beacon Flooding,
+ WPA-Enterprise Fake RADIUS, Smart Wordlists, Session Export,
+ Rich TUI Dashboard, Geo-Location BSSID Lookup, Multi-Card Engine,
+ Dual-Band Scanning, WPA3/SAE Downgrade, and more.
+
