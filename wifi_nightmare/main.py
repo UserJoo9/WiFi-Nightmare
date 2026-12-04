@@ -241,6 +241,11 @@ class WifiGTR:
         print(f"{C_WHITE}[2] Push-Button Sniffer (PBC - Instant PSK Capture){C_RESET}")
         print(f"{C_WHITE}[3] Algorithmic Known-PINs (ComputePIN / D-Link / EasyBox){C_RESET}")
         
+        if not self._ensure_injector_ready(channel):
+            print(f"{C_RED}[!] WPS attack aborted: no usable monitor interface.{C_RESET}")
+            input("Press Enter...")
+            return
+
         wps_choice = input(f"{C_YELLOW}[?]{C_RESET} Select WPS Method [1]: ").strip()
         
         if wps_choice == '2':
@@ -1557,6 +1562,11 @@ class WifiGTR:
         except Exception:
             timeout = 60
 
+        if not self._ensure_injector_ready(channel):
+            print(f"{C_RED}[!] PMKID aborted: no usable monitor interface.{C_RESET}")
+            input("Press Enter...")
+            return
+
         utils.run_command(["ip", "link", "set", self.interface, "up"])
         utils.run_command(["iw", "dev", self.interface, "set", "channel", str(channel)])
         if self.sniffer_interface != self.interface:
@@ -1585,7 +1595,7 @@ class WifiGTR:
             result = attacker.results[0]
             self.db.save(bssid, ssid)
             self.db.update_handshake(bssid, True, utils.get_current_time_12h(),
-                                     filename=result.hc22000_line[:100])
+                                     filename=(result.filepath or result.hc22000_line[:100]))
             print(f"\n{C_GREEN}[+] PMKID saved! Crack with: hashcat -m 22000 <file> <wordlist>{C_RESET}")
         input(f"\n{C_YELLOW}Press Enter to return...{C_RESET}")
 
@@ -1603,6 +1613,11 @@ class WifiGTR:
 
         target_ssids = [ssid] if mode_choice != '2' else None
         respond_all = (mode_choice == '2')
+
+        if not self._ensure_injector_ready(channel):
+            print(f"{C_RED}[!] Karma aborted: no usable monitor interface.{C_RESET}")
+            input("Press Enter...")
+            return
 
         utils.run_command(["ip", "link", "set", self.interface, "up"])
         utils.run_command(["iw", "dev", self.interface, "set", "channel", str(channel)])
@@ -1643,6 +1658,11 @@ class WifiGTR:
 
         modes = {'1': 'clone', '2': 'common', '3': 'random'}
         mode = modes.get(flood_choice, 'clone')
+
+        if not self._ensure_injector_ready(channel):
+            print(f"{C_RED}[!] Beacon Flood aborted: no usable monitor interface.{C_RESET}")
+            input("Press Enter...")
+            return
 
         utils.run_command(["ip", "link", "set", self.interface, "up"])
         utils.run_command(["iw", "dev", self.interface, "set", "channel", str(channel)])

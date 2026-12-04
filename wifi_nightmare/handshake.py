@@ -20,6 +20,7 @@ except ImportError:
     Dot11Auth = None
     Dot11AssoReq = None
     EAPOL = None
+    Raw = None
     HAS_SCAPY = False
 from wifi_nightmare.deauth import BaseAttacker
 from wifi_nightmare.config import HANDSHAKES_DIR, C_GREEN, C_RED, C_YELLOW, C_CYAN, C_RESET

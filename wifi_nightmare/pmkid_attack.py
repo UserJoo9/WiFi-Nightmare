@@ -32,6 +32,7 @@ class PMKIDResult:
     ssid: str
     timestamp: float = field(default_factory=time.time)
     hc22000_line: str = ""  # ready for hashcat -m 22000
+    filepath: str = ""      # path to the saved .hc22000 file
 
 
 def build_pmkid_hash_line(ssid: str, bssid: str, client_mac: str, pmkid_hex: str) -> str:
@@ -187,6 +188,7 @@ class PMKIDAttack:
         filename = os.path.join(self.output_dir, f"pmkid_{safe_ssid}_{clean_bssid}.hc22000")
         with open(filename, 'a', encoding='utf-8') as f:
             f.write(result.hc22000_line + '\n')
+        result.filepath = filename
         print(f"{C_CYAN}    Saved : {filename}{C_RESET}")
         return filename
 
