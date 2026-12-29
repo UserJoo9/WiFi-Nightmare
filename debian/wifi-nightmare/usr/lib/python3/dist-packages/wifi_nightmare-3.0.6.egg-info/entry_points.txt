@@ -1,0 +1,2 @@
+[console_scripts]
+wifi-nightmare = wifi_nightmare.__main__:main
