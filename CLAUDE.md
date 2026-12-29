@@ -46,6 +46,7 @@ WiFi-Nightmare is a Python-based Wi-Fi penetration testing framework with a term
 wifi_nightmare/
 ├── main.py              # Entry point. WifiGTR class. All menus and attack orchestration.
 ├── config.py            # Config loader (YAML), path constants, colour codes
+├── platform_support.py  # OS/CPU detection (Linux x86_64/ARM64/ARMHF, macOS Apple Silicon/Intel)
 ├── utils.py             # enable_monitor_mode(), restore_managed_mode(), run_command()
 ├── card_manager.py      # CardManager — dual-adapter role assignment
 ├── scanner.py           # NetworkScanner (beacon scan) + ClientMonitor
@@ -678,3 +679,20 @@ git push origin v3.0.X
 | `rfkill` | `utils.enable_monitor_mode()` | skipped silently |
 
 All tool checks use `shutil.which()`. Missing optional tools log a warning and skip that code path.
+
+---
+
+## 14. Platform & CPU Architecture Support (`platform_support.py`)
+
+Single source of truth for OS/CPU checks — do NOT hardcode `wlan0`, `/sys/class/net`, `amd64` or `apt-get` in other modules.
+
+- `OS_NAME` / `IS_LINUX` / `IS_MACOS`, `MACHINE`, `ARCH` (`x86_64` | `arm64` | `armhf` | `x86`), `IS_ARM`, `IS_APPLE_SILICON`, `platform_label()`.
+- `is_supported_platform()` → Linux or macOS (entry point rejects Windows/other with a clean message).
+- `native_wifi_supported()` → Linux only. macOS has no monitor mode / frame injection; `enable_monitor_mode()`, `_ensure_injector_ready()`, `scan_workflow()` and `run_mass_attack()` print a clear message and return instead of failing.
+- `interface_exists()`, `list_interfaces()`, `wireless_interfaces()`, `default_wifi_interface()` — Linux `/sys/class/net`, macOS `networksetup` / `ifconfig`. Used by `utils.py`, `main.py`, `card_manager.py`.
+- `install_hint(tools)` — `apt-get` on Linux, `brew` + Linux-only note on macOS. Used by `dep_check.py`.
+- `cloudflared_release_asset()` / `cloudflared_default_dest()` / `cloudflared_manual_install_hint()` — picks the right release: `linux-amd64`, `linux-arm64`, `linux-arm`, `linux-386`, `darwin-arm64.tgz`, `darwin-amd64.tgz`. macOS `.tgz` archives are extracted by `evil_twin_software._extract_cloudflared_tarball()`.
+- `CardManager.refresh_adapters()` falls back to `wireless_interfaces()` when `iw` is missing (macOS).
+- `dep_check.py` uses macOS-specific tool lists (no `iw` / `hostapd` check on macOS).
+- ARM Linux (arm64 / armhf): full native support. The `.deb` is `Architecture: all`; the APT repo publishes `binary-amd64`, `binary-arm64`, `binary-armhf`, `binary-all`.
+- macOS (Apple Silicon / Intel) scope: ESP32/ESP8266 hardware attacks, `flash-esp`, offline database/cracking, hash conversion, session export, geo lookup, cloudflared tunnel. Native radio attacks need Linux (ARM VM/host or x86_64) or ESP hardware.

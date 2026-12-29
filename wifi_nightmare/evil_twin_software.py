@@ -15,6 +15,7 @@ import ssl
 import urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import parse_qs
+from wifi_nightmare import platform_support
 from scapy.all import sendp, sniff, RadioTap, Dot11, Dot11Deauth
 from wifi_nightmare.config import C_GREEN, C_RED, C_YELLOW, C_CYAN, C_WHITE, C_RESET
 from wifi_nightmare.utils import run_command, verify_password, mask_bssid, enable_monitor_mode
@@ -36,7 +37,7 @@ LEASES_FILE = "/tmp/wifinightmare_dnsmasq.leases"
 # iOS 14+) honor the RFC 8908 CAPPORT API — they silently ignore a plain
 # http:// or self-signed https:// API URL. Degrades gracefully when no
 # internet uplink is available.
-CLOUDFLARED_PATHS = ("/usr/local/bin/cloudflared", "/tmp/cloudflared")
+CLOUDFLARED_PATHS = platform_support.CLOUDFLARED_PATHS
 TUNNEL_HOST_PATTERN = re.compile(r"https://([a-z0-9-]+\.trycloudflare\.com)")
 
 # HTTPS captive portal (port 443). iOS/macOS and HTTPS-first Android probes
@@ -564,9 +565,13 @@ class PortalHTTPHandler(BaseHTTPRequestHandler):
 
 
 def cloudflared_download_urls(asset):
-    """Primary + mirror URLs for the official cloudflared static binary."""
+    """Primary + mirror URLs for the official cloudflared static binary.
+
+    `asset` is the full release suffix from platform_support, e.g.
+    "linux-amd64", "linux-arm64", "linux-arm" or "darwin-arm64.tgz".
+    """
     base = (f"https://github.com/cloudflare/cloudflared/releases/"
-            f"latest/download/cloudflared-linux-{asset}")
+            f"latest/download/cloudflared-{asset}")
     return [
         base,
         f"https://ghfast.top/{base}",
@@ -657,6 +662,34 @@ def _try_cli_download(url, dest):
     return False
 
 
+def _extract_cloudflared_tarball(archive_path, dest):
+    """Extract the 'cloudflared' binary from a release .tgz (macOS)."""
+    import tarfile
+    try:
+        with tarfile.open(archive_path, "r:gz") as tf:
+            member = None
+            for m in tf.getmembers():
+                if os.path.basename(m.name) == "cloudflared" and m.isfile():
+                    member = m
+                    break
+            if member is None:
+                return False
+            src = tf.extractfile(member)
+            if src is None:
+                return False
+            with open(dest, "wb") as out:
+                shutil.copyfileobj(src, out)
+        os.chmod(dest, 0o755)
+        return True
+    except Exception:
+        return False
+    finally:
+        try:
+            os.remove(archive_path)
+        except OSError:
+            pass
+
+
 def download_cloudflared(dest=None, retries=5):
     """Try every source for the official static binary; return path or None.
 
@@ -664,32 +697,34 @@ def download_cloudflared(dest=None, retries=5):
       1. urllib with system proxies (respects HTTP_PROXY / HTTPS_PROXY)
       2. curl / wget subprocess fallback (also proxy-aware, better TLS handling)
 
-    Saves into a persistent location (/usr/local/bin/cloudflared) when the
-    filesystem allows it, so the download truly has to happen only once.
+    Picks the correct release asset for this OS + CPU (Linux amd64/arm64/arm,
+    macOS Intel / Apple Silicon arm64 .tgz). Saves into a persistent location
+    when the filesystem allows it, so the download happens only once.
     """
     if dest is None:
-        dest = (CLOUDFLARED_PATHS[0]
-                if os.access(os.path.dirname(CLOUDFLARED_PATHS[0]), os.W_OK)
-                else CLOUDFLARED_PATHS[1])
+        dest = platform_support.cloudflared_default_dest()
     ok, err = internet_reachable(retries=retries)
     if not ok:
         print(f"{C_YELLOW}[!] No outbound internet reached — HTTPS-first captive "
               f"API will be OFF. Connect ethernet/USB tethering and rerun, or "
               f"install once manually:{C_RESET}")
-        print(f"{C_YELLOW}    sudo wget -O /usr/local/bin/cloudflared "
-              f"https://github.com/cloudflare/cloudflared/releases/latest/download/"
-              f"cloudflared-linux-amd64 && sudo chmod +x /usr/local/bin/cloudflared{C_RESET}")
+        hint = platform_support.cloudflared_manual_install_hint()
+        if hint:
+            print(f"{C_YELLOW}    {hint}{C_RESET}")
         if err:
+            link_hint = ("nmcli device status" if platform_support.IS_LINUX
+                         else "ifconfig")
             print(f"{C_YELLOW}    probe error: {err} — check links with: "
-                  f"nmcli device status{C_RESET}")
+                  f"{link_hint}{C_RESET}")
         return None
-    arch = platform.machine().lower()
-    asset = {"x86_64": "amd64", "amd64": "amd64",
-             "aarch64": "arm64", "arm64": "arm64"}.get(arch)
+    asset = platform_support.cloudflared_release_asset()
     if not asset:
-        print(f"{C_YELLOW}[!] Unsupported CPU arch ({arch}) for the automatic "
+        print(f"{C_YELLOW}[!] Unsupported CPU/OS combination "
+              f"({platform_support.platform_label()}) for the automatic "
               f"cloudflared download.{C_RESET}")
         return None
+    needs_extract = asset.endswith(".tgz")
+    target = dest + ".tgz" if needs_extract else dest
     print(f"{C_CYAN}[i] cloudflared not found — downloading the official static "
           f"binary ({asset})...{C_RESET}")
     errors = []
@@ -708,20 +743,34 @@ def download_cloudflared(dest=None, retries=5):
             if len(data) < 1_000_000:
                 errors.append(f"{url}: non-binary response ({len(data)} bytes)")
             else:
-                with open(dest, "wb") as f:
+                with open(target, "wb") as f:
                     f.write(data)
-                os.chmod(dest, 0o755)
-                print(f"{C_GREEN}[+] cloudflared saved to {dest} "
-                      f"({len(data) // (1024 * 1024)} MB){C_RESET}")
-                return dest
+                if needs_extract:
+                    if _extract_cloudflared_tarball(target, dest):
+                        print(f"{C_GREEN}[+] cloudflared saved to {dest} "
+                              f"({len(data) // (1024 * 1024)} MB){C_RESET}")
+                        return dest
+                    errors.append(f"{url}: tarball had no cloudflared binary")
+                else:
+                    os.chmod(dest, 0o755)
+                    print(f"{C_GREEN}[+] cloudflared saved to {dest} "
+                          f"({len(data) // (1024 * 1024)} MB){C_RESET}")
+                    return dest
         except Exception as exc:
             errors.append(f"{url} [urllib]: {exc}")
 
         # --- Method 2: curl / wget (honour system proxy env vars) ---
-        if _try_cli_download(url, dest):
-            sz = os.path.getsize(dest) // (1024 * 1024)
-            print(f"{C_GREEN}[+] cloudflared saved to {dest} ({sz} MB){C_RESET}")
-            return dest
+        if _try_cli_download(url, target):
+            if needs_extract:
+                if _extract_cloudflared_tarball(target, dest):
+                    sz = os.path.getsize(dest) // (1024 * 1024)
+                    print(f"{C_GREEN}[+] cloudflared saved to {dest} ({sz} MB){C_RESET}")
+                    return dest
+                errors.append(f"{url}: tarball had no cloudflared binary")
+            else:
+                sz = os.path.getsize(dest) // (1024 * 1024)
+                print(f"{C_GREEN}[+] cloudflared saved to {dest} ({sz} MB){C_RESET}")
+                return dest
 
     print_egress_report(errors)
     return None
@@ -1166,9 +1215,7 @@ log-async
             print(f"{C_YELLOW}[!] cloudflared not available — keeping the local "
                   f"http:// portal (best for older Android/iPhone/firefox). "
                   f"Install once for full HTTPS-first support:\n"
-                  f"    sudo wget -O /usr/local/bin/cloudflared "
-                  f"https://github.com/cloudflare/cloudflared/releases/latest/download/"
-                  f"cloudflared-linux-amd64 && sudo chmod +x /usr/local/bin/cloudflared{C_RESET}")
+                  f"    {platform_support.cloudflared_manual_install_hint()}{C_RESET}")
             return False
         try:
             proc = subprocess.Popen(

@@ -1,5 +1,46 @@
 # Changelog
 
+## [3.0.6] - 2026-12-29 — Cross-Platform Support (macOS + ARM Linux) + install-deps
+
+Platform and CPU support patch. Adds macOS support for the features that do
+not need native Wi-Fi monitor mode, makes the package installable on ARM
+Linux (ARM64 / ARMHF), and adds a one-shot `install-deps` subcommand.
+
+### New features
+
+- **macOS support (Apple Silicon and Intel).** Works on macOS: ESP32/ESP8266
+  hardware attacks, `flash-esp`, offline DB and cracking, hash conversion,
+  session export and geo lookup. Native monitor mode and frame injection
+  stay Linux-only; the tool says so at startup.
+- **ARM Linux support (ARM64 and ARMHF).** The `.deb` is `Architecture: all`;
+  the APT repository now publishes `Packages` for `amd64`, `arm64`, `armhf`
+  and `all`. `install.sh` checks for Linux, reports the CPU architecture, and
+  points macOS users to Homebrew + pip.
+- **New `platform_support` module** — OS/CPU detection, wireless interface
+  discovery (`iw` on Linux, `networksetup` on macOS), package names and
+  install hints for `apt-get` / `brew`, and cloudflared release asset
+  selection (`linux-amd64`, `linux-arm64`, `linux-arm`, `darwin-amd64.tgz`,
+  `darwin-arm64.tgz`; macOS tarballs are extracted to the binary).
+- **New `wifi-nightmare install-deps` subcommand** (also `--install-deps`,
+  `--install`). Checks and installs every requirement (pip packages, system
+  tools, cloudflared). It runs before the heavy imports, so it also works on
+  a fresh system without scapy or pyserial.
+- **Dependency installer rework** (`dep_check.py`) — OS-aware install flow
+  with prompts, `sudo` handling, and progress output.
+- Console entry point is now `wifi_nightmare.__main__:main`; the platform
+  check runs before other imports. Other operating systems are rejected with
+  a clean message.
+- README rewritten for the new install paths; CLAUDE.md updated.
+
+### Bug fixes
+
+- `install-deps` on an unsupported OS now exits with a clear message instead
+  of continuing.
+- Python packages installed by `install-deps` (for example scapy) can now be
+  imported in the same run (import caches are invalidated after pip).
+- cloudflared download always used a Linux amd64 asset; it now picks the
+  correct asset for the OS and CPU.
+
 ## [3.0.5] - 2026-12-04 — Code-Review Hardening Pass (post-Evil-Twin attacks, startup, PMKID records)
 
 Fixes found during a full static review and import audit of every menu

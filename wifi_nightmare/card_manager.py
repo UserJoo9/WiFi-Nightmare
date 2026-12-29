@@ -6,6 +6,7 @@ from typing import List, Dict, Optional
 from dataclasses import dataclass
 from wifi_nightmare.logger import logger
 from wifi_nightmare.config import C_GREEN, C_YELLOW, C_CYAN, C_RESET
+from wifi_nightmare import platform_support
 
 
 @dataclass
@@ -49,7 +50,17 @@ class CardManager:
                     ))
         except Exception as e:
             logger.debug(f"Adapter discovery failed: {e}")
-            
+
+        # Non-Linux (macOS): `iw` does not exist. Discover the native Wi-Fi
+        # device(s) through networksetup so role assignment still works.
+        if not self.adapters and not platform_support.IS_LINUX:
+            for idx, name in enumerate(platform_support.wireless_interfaces()):
+                self.adapters.append(WirelessAdapter(
+                    name=name,
+                    phy=f"phy{idx}",
+                    is_monitor=False,
+                ))
+
         return self.adapters
 
     def has_multi_card(self) -> bool:
@@ -91,7 +102,8 @@ class CardManager:
         if refresh:
             self.refresh_adapters()
         if not self.adapters:
-            return {"primary": preferred_iface or "wlan0", "mode": "single"}
+            fallback = preferred_iface or platform_support.default_wifi_interface()
+            return {"primary": fallback, "mode": "single"}
 
         # Deduplicate: one entry per physical card
         unique_adapters = self._deduplicate_by_phy(preferred_iface)

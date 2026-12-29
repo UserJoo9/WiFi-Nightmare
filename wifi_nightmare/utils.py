@@ -11,6 +11,7 @@ from wifi_nightmare.config import (
     C_GREEN, C_RED, C_YELLOW, C_CYAN, C_WHITE, C_GREY, C_RESET
 )
 from wifi_nightmare.logger import logger
+from wifi_nightmare import platform_support
 
 # Try to import vendor database
 try:
@@ -98,13 +99,17 @@ def check_interface_exists(interface):
     base = interface[:-3] if interface.endswith("mon") else interface
     possible_names = [interface, base, base + "mon"]
     for name in possible_names:
-        if os.path.exists(f"/sys/class/net/{name}"):
+        if platform_support.interface_exists(name):
             return name
 
     logger.error(f"Interface '{interface}' not found.")
     print(f"{C_RED}[!] Interface '{interface}' not found.{C_RESET}")
-    print(f"{C_YELLOW}    Check that the Wi-Fi adapter is plugged in and recognized "
-          f"(try 'ip link' or 'iw dev').{C_RESET}")
+    if platform_support.IS_MACOS:
+        print(f"{C_YELLOW}    macOS Wi-Fi devices are named like 'en0'. Check with "
+              f"'networksetup -listallhardwareports' or 'ifconfig -l'.{C_RESET}")
+    else:
+        print(f"{C_YELLOW}    Check that the Wi-Fi adapter is plugged in and recognized "
+              f"(try 'ip link' or 'iw dev').{C_RESET}")
     sys.exit(1)
 
 def run_command(cmd_list, check=False):
@@ -136,7 +141,28 @@ def _get_iw_mode(interface):
         pass
     return None
 
+def _nm_service(action):
+    """Start/stop NetworkManager with service, systemctl or nmcli (distro-safe)."""
+    if shutil.which("service"):
+        run_command(["service", "NetworkManager", action])
+    elif shutil.which("systemctl"):
+        run_command(["systemctl", action, "NetworkManager"])
+    elif shutil.which("nmcli") and action == "start":
+        run_command(["nmcli", "networking", "on"])
+
+
 def enable_monitor_mode(interface):
+    if not platform_support.native_wifi_supported():
+        print(f"\n{C_YELLOW}[!] Native monitor mode is not available on "
+              f"{platform_support.platform_label()}.{C_RESET}")
+        print(f"{C_YELLOW}    macOS cannot put the built-in Wi-Fi into monitor mode or "
+              f"inject frames.{C_RESET}")
+        print(f"{C_YELLOW}    Use ESP32/ESP8266 hardware attacks or offline features here, "
+              f"or run native attacks on Linux (x86_64 / ARM64 / ARMHF).{C_RESET}")
+        logger.warning("Native monitor mode unsupported on this platform; "
+                       "continuing without it")
+        return interface
+
     print(f"\n{C_YELLOW}[*] Preparing Interface...{C_RESET}")
     logger.info(f"Preparing interface {interface} for monitor mode")
 
@@ -145,7 +171,7 @@ def enable_monitor_mode(interface):
     run_command(["airmon-ng", "check", "kill"])
     for proc in ("wpa_supplicant", "dhclient", "NetworkManager"):
         run_command(["pkill", "-9", proc])
-    run_command(["service", "NetworkManager", "stop"])
+    _nm_service("stop")
 
     # Unblock wifi
     run_command(["rfkill", "unblock", "wifi"])
@@ -158,7 +184,7 @@ def enable_monitor_mode(interface):
     check_list = [interface, base + "mon"]
 
     for iface in check_list:
-        if os.path.exists(f"/sys/class/net/{iface}"):
+        if platform_support.interface_exists(iface):
             try:
                 mode = _get_iw_mode(iface)
                 if mode == "monitor":
@@ -205,7 +231,7 @@ def enable_monitor_mode(interface):
 
             time.sleep(1)  # give the kernel time to expose the new interface
 
-            if os.path.exists(f"/sys/class/net/{mon_iface}"):
+            if platform_support.interface_exists(mon_iface):
                 print(f"{C_GREEN}[+] Monitor Mode Enabled via airmon-ng: {mon_iface}{C_RESET}")
                 logger.info(f"airmon-ng: monitor mode enabled on {mon_iface}")
                 run_command(["ip", "link", "set", mon_iface, "up"])
@@ -213,7 +239,7 @@ def enable_monitor_mode(interface):
 
             # Name detection missed — probe common names
             for candidate in (base + "mon", "mon0"):
-                if os.path.exists(f"/sys/class/net/{candidate}"):
+                if platform_support.interface_exists(candidate):
                     print(f"{C_GREEN}[+] Monitor Mode Enabled via airmon-ng: {candidate}{C_RESET}")
                     logger.info(f"airmon-ng: monitor mode enabled on {candidate}")
                     run_command(["ip", "link", "set", candidate, "up"])
@@ -253,6 +279,10 @@ def enable_monitor_mode(interface):
 
 def restore_managed_mode(interface):
     """Restore interface to managed mode and restart NetworkManager"""
+    if not platform_support.native_wifi_supported():
+        print(f"\n{C_GREY}[i] Nothing to restore: monitor mode was not used on "
+              f"{platform_support.platform_label()}.{C_RESET}")
+        return
     print(f"\n{C_YELLOW}[*] Restoring interface to managed mode...{C_RESET}")
     logger.info(f"Restoring interface {interface} to managed mode")
     
@@ -279,7 +309,7 @@ def restore_managed_mode(interface):
         
         # 5. Restart NetworkManager
         print(f"{C_CYAN}[*] Restarting NetworkManager...{C_RESET}")
-        run_command(["service", "NetworkManager", "start"])
+        _nm_service("start")
         time.sleep(1)
         
         mode = _get_iw_mode(interface)

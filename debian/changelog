@@ -1,3 +1,23 @@
+wifi-nightmare (3.0.6) unstable; urgency=medium
+
+  * Cross-platform patch: macOS (Apple Silicon / Intel) support for ESP
+    hardware attacks, flash-esp and offline features; ARM Linux (arm64,
+    armhf) supported by the Architecture: all package and APT repository.
+  * New: wifi-nightmare install-deps subcommand (also --install-deps,
+    --install) to check and install all requirements; works before optional
+    Python packages are installed.
+  * New: platform_support module for OS/CPU detection, interface discovery,
+    install hints and cloudflared asset selection (Linux amd64/arm64/arm,
+    macOS Intel/arm64 .tgz).
+  * Fix: cloudflared download picked a fixed Linux amd64 asset; now selects
+    the asset for the current OS and CPU.
+  * Fix: Python packages installed during install-deps could not be imported
+    in the same run (import caches are now invalidated).
+  * Fix: install-deps on an unsupported OS exits with a clear message.
+  * Console entry point is now wifi_nightmare.__main__:main; README updated.
+
+ -- Youssef Alkhodary <youssef@alkhodary.com>  Tue, 29 Dec 2026 21:56:43 +0000
+
 wifi-nightmare (3.0.5) unstable; urgency=medium
 
   * Code-review hardening pass (not yet re-confirmed on hardware).
